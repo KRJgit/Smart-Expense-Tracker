@@ -1,13 +1,13 @@
 'use client';
 
 import * as React from 'react';
-import { Send, ShieldCheck, Sparkles } from 'lucide-react';
+import { AlertCircle, Send, ShieldCheck, Sparkles } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useDemoComputedAnalytics } from '@/hooks/use-workspace-data';
-import { detectUnusualSpending } from '@/lib/ai/tools';
+import { detectUnusualSpending, type AnomalyFinding } from '@/lib/ai/tools';
 import { formatCurrency } from '@/lib/utils';
 import { useAppStore } from '@/stores/app-store';
 
@@ -31,15 +31,56 @@ export default function AssistantPage() {
   const [question, setQuestion] = React.useState('');
   const [loading, setLoading] = React.useState(false);
   const [messages, setMessages] = React.useState<Message[]>([]);
+  const [aiConfigured, setAiConfigured] = React.useState<boolean | null>(null);
+  const [remoteAnomalies, setRemoteAnomalies] = React.useState<AnomalyFinding[]>([]);
 
-  const demoAnomalies = React.useMemo(
-    () => (isDemoMode ? detectUnusualSpending(demoComputed.transactions) : []),
-    [demoComputed.transactions, isDemoMode]
+  React.useEffect(() => {
+    let active = true;
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((j: { integrations?: Array<{ id: string; configured: boolean }> }) => {
+        if (!active) return;
+        const ai = j.integrations?.find((i) => i.id === 'ai');
+        setAiConfigured(Boolean(ai?.configured));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  React.useEffect(() => {
+    if (isDemoMode || !activeWorkspaceId) return;
+    let active = true;
+    fetch(`/api/ai/categorise?workspaceId=${encodeURIComponent(activeWorkspaceId)}`)
+      .then((r) => r.json())
+      .then((j: { data?: { findings?: AnomalyFinding[] } }) => {
+        if (active && j.data?.findings) setRemoteAnomalies(j.data.findings);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [activeWorkspaceId, isDemoMode]);
+
+  const anomalies = React.useMemo(
+    () => (isDemoMode ? detectUnusualSpending(demoComputed.transactions) : remoteAnomalies),
+    [demoComputed.transactions, isDemoMode, remoteAnomalies]
   );
 
   async function askQuestion(promptText: string) {
     const q = promptText.trim();
-    if (!q || !activeWorkspaceId) return;
+    if (!q) return;
+    if (!activeWorkspaceId) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: 'Workspace is still loading or unavailable. Select a workspace or sign in first.',
+        },
+      ]);
+      return;
+    }
 
     setMessages((prev) => [...prev, { role: 'user', content: q }]);
     setQuestion('');
@@ -72,15 +113,20 @@ export default function AssistantPage() {
         body: JSON.stringify({ workspaceId: activeWorkspaceId, question: q }),
       });
 
-      const json = (await res.json()) as {
+      const json = (await res.json().catch(() => null)) as {
         data?: { answer: string; toolsUsed: string[]; disclaimer: string };
         error?: { message?: string };
-      };
+      } | null;
 
-      if (!res.ok || !json.data) {
+      if (!res.ok || !json?.data) {
         setMessages((prev) => [
           ...prev,
-          { role: 'assistant', content: json.error?.message ?? 'Unable to query assistant.' },
+          {
+            role: 'assistant',
+            content:
+              json?.error?.message ??
+              `Unable to query assistant (HTTP ${res.status}). Ensure you are signed in to an active workspace.`,
+          },
         ]);
         return;
       }
@@ -92,6 +138,17 @@ export default function AssistantPage() {
           content: json.data!.answer,
           toolsUsed: json.data!.toolsUsed,
           disclaimer: json.data!.disclaimer,
+        },
+      ]);
+    } catch (err) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: 'assistant',
+          content:
+            err instanceof Error
+              ? `Network error querying assistant: ${err.message}`
+              : 'Network error querying assistant.',
         },
       ]);
     } finally {
@@ -107,6 +164,20 @@ export default function AssistantPage() {
           Queries strictly authorized workspace tools—never invents numbers or executes transfers.
         </p>
       </div>
+
+      {aiConfigured === false && !isDemoMode && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-warning/30 bg-warning-soft p-3.5 text-xs text-warning">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-semibold">Running in Deterministic Factual Tool Mode</p>
+            <p className="mt-0.5 opacity-90">
+              <code>AI_PROVIDER</code> and <code>AI_API_KEY</code> are not set on the server yet.
+              Queries still execute against your live workspace database tools, and adding an AI
+              provider key (Gemini, OpenAI, or Anthropic) enables natural-language synthesis.
+            </p>
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-3">
         <Card className="lg:col-span-2 flex flex-col">
@@ -188,12 +259,12 @@ export default function AssistantPage() {
             <CardDescription>Statistical outlier checks on recent expenses</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            {demoAnomalies.length === 0 ? (
+            {anomalies.length === 0 ? (
               <p className="text-xs text-muted-foreground">
                 No statistical anomalies detected in current transaction window.
               </p>
             ) : (
-              demoAnomalies.map((a) => (
+              anomalies.map((a) => (
                 <div key={a.id} className="rounded-xl border border-border p-3 text-xs">
                   <p className="font-semibold">{a.title}</p>
                   <p className="mt-1 text-muted-foreground">{a.summary}</p>

@@ -146,16 +146,56 @@ export async function generateAiFinancialResponse(params: {
     }
   }
 
+  if (env.AI_PROVIDER === 'anthropic' && env.AI_API_KEY) {
+    try {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': env.AI_API_KEY,
+          'anthropic-version': '2023-06-01',
+        },
+        body: JSON.stringify({
+          model: env.AI_MODEL || 'claude-3-5-haiku-latest',
+          max_tokens: 1024,
+          system: SYSTEM_PROMPT,
+          messages: [
+            {
+              role: 'user',
+              content: `Question: ${params.question}\n\nVerified Workspace Tool Data (JSON):\n${JSON.stringify(toolData)}`,
+            },
+          ],
+        }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          content?: Array<{ text?: string }>;
+        };
+        const content = json.content?.[0]?.text;
+        if (content) {
+          return {
+            answer: content,
+            toolsUsed: tools,
+            toolData,
+            providerConfigured: true,
+            provider: 'anthropic',
+            disclaimer,
+          };
+        }
+      }
+    } catch {
+      // Fall through to deterministic tool summary below
+    }
+  }
+
   // Deterministic factual summary when external AI provider key is not configured
   const lines: string[] = [];
-  if (toolData.get_expense_summary) {
-    const s = toolData.get_expense_summary as {
-      totalIncome: string;
-      netExpenses: string;
-      netCashFlow: string;
-    };
+  const periodSummary = (toolData.get_expense_summary || toolData.get_income_summary) as
+    | { totalIncome: string; netExpenses: string; netCashFlow: string }
+    | undefined;
+  if (periodSummary) {
     lines.push(
-      `• Period Summary — Income: ${s.totalIncome}, Net Expenses: ${s.netExpenses}, Net Cash Flow: ${s.netCashFlow}.`
+      `• Period Summary — Income: ${periodSummary.totalIncome}, Net Expenses: ${periodSummary.netExpenses}, Net Cash Flow: ${periodSummary.netCashFlow}.`
     );
   }
   if (toolData.get_category_breakdown) {
@@ -163,13 +203,11 @@ export async function generateAiFinancialResponse(params: {
       categories: Array<{ categoryName: string; amount: string; percentage: number }>;
     };
     const top = cb.categories.slice(0, 3);
-    if (top.length > 0) {
-      lines.push(
-        `• Top Categories: ${top.map((c) => `${c.categoryName} (${c.amount}, ${c.percentage}%)`).join(', ')}.`
-      );
-    } else {
-      lines.push('• No category expenses recorded in the selected period.');
-    }
+    lines.push(
+      top.length > 0
+        ? `• Top Categories: ${top.map((c) => `${c.categoryName} (${c.amount}, ${c.percentage}%)`).join(', ')}.`
+        : '• No category expenses recorded in the selected period.'
+    );
   }
   if (toolData.get_net_worth) {
     const nw = toolData.get_net_worth as {
@@ -187,17 +225,61 @@ export async function generateAiFinancialResponse(params: {
       utilizationPercent: number;
       remainingAmount: string;
     }>;
-    if (budgets.length > 0) {
-      lines.push(
-        `• Budgets: ${budgets.map((b) => `${b.name} at ${b.utilizationPercent}% (${b.remainingAmount} remaining)`).join('; ')}.`
-      );
-    }
+    lines.push(
+      budgets.length > 0
+        ? `• Budgets: ${budgets.map((b) => `${b.name} at ${b.utilizationPercent}% (${b.remainingAmount} remaining)`).join('; ')}.`
+        : '• No active budgets configured in this workspace.'
+    );
+  }
+  if (toolData.get_account_balances) {
+    const accs = toolData.get_account_balances as Array<{
+      name: string;
+      currency: string;
+      current_balance: string;
+    }>;
+    lines.push(
+      accs.length > 0
+        ? `• Accounts: ${accs.map((a) => `${a.name}: ${a.currency} ${a.current_balance}`).join(', ')}.`
+        : '• No active accounts found in this workspace.'
+    );
+  }
+  if (toolData.get_subscription_summary) {
+    const sub = toolData.get_subscription_summary as { activeCount: number; activeSumRaw: string };
+    lines.push(
+      `• Active Subscriptions: ${sub.activeCount} (sum of active plans: ${sub.activeSumRaw}).`
+    );
+  }
+  if (toolData.get_upcoming_bills) {
+    const bills = toolData.get_upcoming_bills as Array<{
+      name: string;
+      amount: string;
+      currency: string;
+      due_date: string;
+    }>;
+    lines.push(
+      bills.length > 0
+        ? `• Upcoming Bills: ${bills.map((b) => `${b.name} (${b.currency} ${b.amount} due ${b.due_date})`).join(', ')}.`
+        : '• No upcoming or overdue bills found.'
+    );
+  }
+  if (toolData.get_savings_progress) {
+    const goals = toolData.get_savings_progress as Array<{
+      name: string;
+      current_amount: string;
+      target_amount: string;
+      currency: string;
+    }>;
+    lines.push(
+      goals.length > 0
+        ? `• Savings Goals: ${goals.map((g) => `${g.name}: ${g.currency} ${g.current_amount} / ${g.target_amount}`).join('; ')}.`
+        : '• No savings goals created yet.'
+    );
   }
 
   const fallbackSummary =
     lines.length > 0
-      ? `Factual Workspace Analysis (AI_API_KEY not configured — deterministic query mode):\n${lines.join('\n')}`
-      : 'Factual query completed. Add AI_PROVIDER and AI_API_KEY in .env.local for conversational synthesis.';
+      ? `Factual Workspace Analysis (deterministic query mode — configure AI_PROVIDER + AI_API_KEY for full LLM chat):\n${lines.join('\n')}`
+      : 'Factual query completed across authorized workspace tools, with no matching records yet.';
 
   return {
     answer: fallbackSummary,

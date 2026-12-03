@@ -34,10 +34,14 @@ export async function GET(request: Request) {
       .eq('id', user.id)
       .maybeSingle();
 
-    if (profile && !profile.onboarding_completed) {
-      return NextResponse.redirect(`${origin}/onboarding`);
-    }
+    const target =
+      profile && !profile.onboarding_completed ? `${origin}/onboarding` : `${origin}${safeNext}`;
+    const response = NextResponse.redirect(target);
+    response.cookies.set('set_demo_mode', '', { path: '/', maxAge: 0 });
+    return response;
   }
 
-  return NextResponse.redirect(`${origin}${safeNext}`);
+  const response = NextResponse.redirect(`${origin}${safeNext}`);
+  response.cookies.set('set_demo_mode', '', { path: '/', maxAge: 0 });
+  return response;
 }
