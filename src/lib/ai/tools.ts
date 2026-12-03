@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { getCurrencyConfig } from '@/config/currencies';
 import {
   calculateBudgetMetrics,
   calculateCashFlowSummary,
@@ -192,6 +193,15 @@ export async function executeAuthorizedFinancialTool(
     throw new Error('Unauthorized workspace tool execution');
   }
 
+  const { data: wsRow } = await ctx.supabase
+    .from('workspaces')
+    .select('base_currency')
+    .eq('id', ctx.workspaceId)
+    .maybeSingle();
+
+  const baseCurrency = (wsRow?.base_currency || 'INR').toUpperCase();
+  const currencySymbol = getCurrencyConfig(baseCurrency).symbol;
+
   const now = new Date();
   const monthStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
   const today = now.toISOString().slice(0, 10);
@@ -202,7 +212,12 @@ export async function executeAuthorizedFinancialTool(
     case 'get_expense_summary':
     case 'get_income_summary': {
       const txns = await loadWorkspaceTransactions(ctx, startDate, endDate);
-      return { period: { startDate, endDate }, ...calculateCashFlowSummary(txns) };
+      return {
+        period: { startDate, endDate },
+        currency: baseCurrency,
+        currencySymbol,
+        ...calculateCashFlowSummary(txns),
+      };
     }
     case 'get_category_breakdown': {
       const [txns, cats] = await Promise.all([
@@ -214,7 +229,12 @@ export async function executeAuthorizedFinancialTool(
       ]);
       const lookup: Record<string, string> = {};
       for (const c of cats.data ?? []) lookup[c.id] = c.name;
-      return { period: { startDate, endDate }, categories: calculateCategoryBreakdown(txns, lookup) };
+      return {
+        period: { startDate, endDate },
+        currency: baseCurrency,
+        currencySymbol,
+        categories: calculateCategoryBreakdown(txns, lookup),
+      };
     }
     case 'get_budget_status': {
       const [{ data: budgets }, txns] = await Promise.all([
@@ -264,7 +284,13 @@ export async function executeAuthorizedFinancialTool(
         .eq('workspace_id', ctx.workspaceId)
         .eq('status', 'active');
       const total = (data ?? []).reduce((s, r) => s.plus(r.amount), new Decimal(0));
-      return { activeCount: (data ?? []).length, activeSumRaw: total.toFixed(2), items: data ?? [] };
+      return {
+        currency: baseCurrency,
+        currencySymbol,
+        activeCount: (data ?? []).length,
+        activeSumRaw: total.toFixed(2),
+        items: data ?? [],
+      };
     }
     case 'get_savings_progress': {
       const { data } = await ctx.supabase
@@ -321,7 +347,11 @@ export async function executeAuthorizedFinancialTool(
         valuationSource: h.valuation_source,
         lastValuedAt: h.last_valued_at,
       }));
-      return calculateNetWorth({ accounts: mappedAccs, debts: mappedDebts, investments: mappedInv });
+      return {
+        currency: baseCurrency,
+        currencySymbol,
+        ...calculateNetWorth({ accounts: mappedAccs, debts: mappedDebts, investments: mappedInv }),
+      };
     }
     case 'search_transactions': {
       const q = (args.query || '').trim();

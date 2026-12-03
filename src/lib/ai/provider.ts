@@ -40,6 +40,7 @@ const SYSTEM_PROMPT = [
   'You are the Smart Expense Tracker Financial Data Assistant.',
   'You are NOT a licensed financial advisor. Do not give guaranteed investment returns.',
   'Strictly base every number on the JSON outputs returned by the authorized workspace tools.',
+  'ALWAYS format monetary values using the exact currency and currencySymbol provided in the tool JSON (e.g., INR / ₹). NEVER assume or substitute USD ($) unless the tool JSON explicitly specifies USD.',
   'Never invent transactions, merchants, or figures. Clearly separate factual calculations from estimates/suggestions.',
   'Never execute transfers or modify records without explicit user confirmation.',
 ].join(' ');
@@ -205,32 +206,39 @@ export async function generateAiFinancialResponse(params: {
   // Deterministic factual summary when external AI provider key is not configured
   const lines: string[] = [];
   const periodSummary = (toolData.get_expense_summary || toolData.get_income_summary) as
-    | { totalIncome: string; netExpenses: string; netCashFlow: string }
+    | { currency?: string; currencySymbol?: string; totalIncome: string; netExpenses: string; netCashFlow: string }
     | undefined;
   if (periodSummary) {
+    const cur = periodSummary.currencySymbol || periodSummary.currency || '₹';
     lines.push(
-      `• Period Summary — Income: ${periodSummary.totalIncome}, Net Expenses: ${periodSummary.netExpenses}, Net Cash Flow: ${periodSummary.netCashFlow}.`
+      `• Period Summary — Income: ${cur}${periodSummary.totalIncome}, Net Expenses: ${cur}${periodSummary.netExpenses}, Net Cash Flow: ${cur}${periodSummary.netCashFlow}.`
     );
   }
   if (toolData.get_category_breakdown) {
     const cb = toolData.get_category_breakdown as {
+      currency?: string;
+      currencySymbol?: string;
       categories: Array<{ categoryName: string; amount: string; percentage: number }>;
     };
+    const cur = cb.currencySymbol || cb.currency || '₹';
     const top = cb.categories.slice(0, 3);
     lines.push(
       top.length > 0
-        ? `• Top Categories: ${top.map((c) => `${c.categoryName} (${c.amount}, ${c.percentage}%)`).join(', ')}.`
+        ? `• Top Categories: ${top.map((c) => `${c.categoryName} (${cur}${c.amount}, ${c.percentage}%)`).join(', ')}.`
         : '• No category expenses recorded in the selected period.'
     );
   }
   if (toolData.get_net_worth) {
     const nw = toolData.get_net_worth as {
+      currency?: string;
+      currencySymbol?: string;
       totalAssets: string;
       totalLiabilities: string;
       netWorth: string;
     };
+    const cur = nw.currencySymbol || nw.currency || '₹';
     lines.push(
-      `• Net Worth: ${nw.netWorth} (Assets: ${nw.totalAssets}, Liabilities: ${nw.totalLiabilities}).`
+      `• Net Worth: ${cur}${nw.netWorth} (Assets: ${cur}${nw.totalAssets}, Liabilities: ${cur}${nw.totalLiabilities}).`
     );
   }
   if (toolData.get_budget_status) {
