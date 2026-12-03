@@ -58,7 +58,6 @@ Errors return:
 - `GET /api/reports/export` — Downloadable `csv`, `xlsx`, or `pdf` report with period metadata.
 - `POST /api/imports` — Multipart `.csv`/`.xlsx` preview with India UPI parsing & duplicate detection; JSON commit.
 - `GET / POST /api/receipts` — Private Storage upload with MIME/size validation, 5-minute signed URLs, and OCR adapter.
-- `GET / POST /api/integrations` — Provider configuration status, Bank AA / Email / Sheets connectors, and disconnect.
 - `POST /api/ai/chat` — Rate-limited, tool-constrained AI financial analysis.
 - `GET / POST /api/ai/categorise` — Anomaly detection (`GET`), merchant auto-categorization & feedback (`POST`).
 - `GET / PATCH /api/notifications` — Notification inbox and read-state updates.

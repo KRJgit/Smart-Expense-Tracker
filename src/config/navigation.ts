@@ -51,7 +51,6 @@ export const DASHBOARD_NAV_SECTIONS: NavSection[] = [
         contexts: ['family', 'business'],
       },
       { title: 'Reports & Export', href: '/reports', icon: 'FileSpreadsheet' },
-      { title: 'Integrations', href: '/integrations', icon: 'Plug' },
       { title: 'Notifications', href: '/notifications', icon: 'Bell' },
       { title: 'Settings', href: '/settings', icon: 'Settings' },
     ],

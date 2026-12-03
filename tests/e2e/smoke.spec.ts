@@ -30,7 +30,7 @@ test.describe('Smart Expense Tracker E2E Smoke & Financial Flows', () => {
     await expect(page.getByRole('heading', { name: 'Transfer Between Owned Accounts' })).toBeVisible();
     await page.keyboard.press('Escape');
 
-    // Navigate to Budgets, Savings, Debts, Subscriptions, Investments, Analytics, Assistant, Integrations
+    // Navigate to Budgets, Savings, Debts, Subscriptions, Investments, Analytics, Assistant
     await page.goto('/budgets');
     await expect(page.getByRole('heading', { name: 'Budgets & Alerts' })).toBeVisible();
 
@@ -51,8 +51,5 @@ test.describe('Smart Expense Tracker E2E Smoke & Financial Flows', () => {
 
     await page.goto('/assistant');
     await expect(page.getByRole('heading', { name: 'AI Financial Intelligence' })).toBeVisible();
-
-    await page.goto('/integrations');
-    await expect(page.getByRole('heading', { name: 'Integrations & Provider Health' })).toBeVisible();
   });
 });
