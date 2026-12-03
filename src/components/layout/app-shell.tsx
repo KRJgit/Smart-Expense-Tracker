@@ -247,11 +247,7 @@ export function AppShell({ children, workspaceSwitcher, topActions, userMenu }: 
               <Menu className="h-5 w-5" />
             </Button>
             {workspaceSwitcher}
-            {isDemoMode && (
-              <Badge variant="warning" className="hidden sm:inline-flex">
-                Demo Sandbox
-              </Badge>
-            )}
+            {isDemoMode && <Badge variant="warning">Demo Sandbox</Badge>}
             {!isOnline && (
               <Badge variant="warning">
                 <WifiOff className="h-3 w-3" />

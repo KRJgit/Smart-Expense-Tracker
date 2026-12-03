@@ -60,6 +60,7 @@ export const useAppStore = create<AppState>()(
         activeWorkspaceContext: state.activeWorkspaceContext,
         displayCurrency: state.displayCurrency,
         sidebarCollapsed: state.sidebarCollapsed,
+        isDemoMode: state.isDemoMode,
       }),
     }
   )
