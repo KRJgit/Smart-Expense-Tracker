@@ -103,46 +103,60 @@ export async function generateAiFinancialResponse(params: {
   }
 
   if (env.AI_PROVIDER === 'gemini' && env.AI_API_KEY) {
-    try {
-      const model = env.AI_MODEL || 'gemini-2.0-flash';
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${env.AI_API_KEY}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: `Question: ${params.question}\n\nVerified Workspace Tool Data (JSON):\n${JSON.stringify(toolData)}`,
-                  },
-                ],
-              },
-            ],
-          }),
-        }
-      );
-      if (res.ok) {
-        const json = (await res.json()) as {
-          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-        };
-        const content = json.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (content) {
-          return {
-            answer: content,
-            toolsUsed: tools,
-            toolData,
-            providerConfigured: true,
-            provider: 'gemini',
-            disclaimer,
+    const candidateModels = Array.from(
+      new Set(
+        [
+          env.AI_MODEL,
+          'gemini-3.5-flash-lite',
+          'gemini-flash-lite-latest',
+          'gemini-3-flash-preview',
+          'gemini-3.8-flash',
+          'gemini-flash-latest',
+        ].filter((m): m is string => Boolean(m))
+      )
+    );
+
+    for (const model of candidateModels) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(env.AI_API_KEY)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+              contents: [
+                {
+                  role: 'user',
+                  parts: [
+                    {
+                      text: `Question: ${params.question}\n\nVerified Workspace Tool Data (JSON):\n${JSON.stringify(toolData)}`,
+                    },
+                  ],
+                },
+              ],
+            }),
+          }
+        );
+        if (res.ok) {
+          const json = (await res.json()) as {
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
           };
+          const content = json.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (content) {
+            return {
+              answer: content,
+              toolsUsed: tools,
+              toolData,
+              providerConfigured: true,
+              provider: `gemini (${model})`,
+              disclaimer,
+            };
+          }
         }
+      } catch {
+        // Try next available Gemini model or deterministic fallback
       }
-    } catch {
-      // Fall through to deterministic tool summary below
     }
   }
 
