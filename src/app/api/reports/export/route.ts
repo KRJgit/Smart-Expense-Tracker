@@ -26,7 +26,7 @@ export async function GET(request: NextRequest) {
     auth.ctx.supabase.from('workspaces').select('name, base_currency').eq('id', workspaceId).single(),
     auth.ctx.supabase
       .from('transactions')
-      .select('*, accounts(name), categories(name)')
+      .select('*, accounts(name), categories:categories!transactions_category_id_fkey(name)')
       .eq('workspace_id', workspaceId)
       .is('deleted_at', null)
       .gte('transaction_date', startDate)

@@ -22,7 +22,9 @@ export async function GET(
 
   const { data, error } = await auth.ctx.supabase
     .from('workspace_members')
-    .select('id, workspace_id, user_id, role, status, joined_at, profiles(email, full_name, avatar_url)')
+    .select(
+      'id, workspace_id, user_id, role, status, joined_at, profiles:profiles!workspace_members_user_id_fkey(email, full_name, avatar_url)'
+    )
     .eq('workspace_id', id)
     .order('joined_at', { ascending: true });
 

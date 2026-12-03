@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
   let query = auth.ctx.supabase
     .from('transactions')
     .select(
-      '*, accounts!inner(name), categories(name), transaction_splits(id, category_id, amount, notes, categories(name))',
+      '*, accounts!inner(name), categories:categories!transactions_category_id_fkey(name), transaction_splits(id, category_id, amount, notes, categories(name))',
       { count: 'exact' }
     )
     .eq('workspace_id', workspaceId)
